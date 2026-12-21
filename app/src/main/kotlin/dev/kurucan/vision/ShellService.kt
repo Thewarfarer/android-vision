@@ -48,7 +48,14 @@ class ShellService(base: Context) : IShellService.Stub() {
         val manager = DisplayManager::class.java.getDeclaredConstructor(Context::class.java)
             .apply { isAccessible = true }
             .newInstance(context)
-        val display = if (android.os.Build.VERSION.SDK_INT >= 34) {
+        // On Samsung's Android 14 (Galaxy S23 FE, One UI 6.1) SurfaceFlinger crashed in composite()
+        // a few moments into VR, restarting the whole system, with displays made this way (a
+        // requested refresh rate, the presentation flag). There they're made the plain way.
+        val samsung = android.os.Build.MANUFACTURER.equals("samsung", ignoreCase = true)
+        val flags = if (samsung) DISPLAY_FLAGS and (1 shl 1).inv() else DISPLAY_FLAGS
+        val display = if (samsung) {
+            manager.createVirtualDisplay(name, width, height, dpi, surface, flags)
+        } else if (android.os.Build.VERSION.SDK_INT >= 34) {
             // Apps in windows render at 30 fps: enough for video and reading, at half the heat.
             // The headset view itself still renders at 60 Hz, so head motion stays smooth.
             val config = android.hardware.display.VirtualDisplayConfig.Builder(name, width, height, dpi)
