@@ -12,7 +12,7 @@ import kotlin.math.ceil
 
 class Tex(val id: Int, val width: Int, val height: Int)
 
-enum class Glyph { APPS, ENVIRONMENT, SETTINGS, EXIT, CLOSE, BACK, ROTATE, MINUS, PLUS, NEAR, FAR, CORNER, CINEMA, ARRANGE, RECENTER, IMMERSE, UP, DOWN, MOVE }
+enum class Glyph { APPS, ENVIRONMENT, SETTINGS, EXIT, CLOSE, BACK, ROTATE, MINUS, PLUS, NEAR, FAR, CORNER, CINEMA, ARRANGE, RECENTER, IMMERSE, UP, DOWN, MOVE, SCROLL }
 
 /** Renders text and icons into textures; the same text is never rendered twice. */
 class TextPainter(context: Context) {
@@ -110,6 +110,10 @@ class TextPainter(context: Context) {
             Glyph.PLUS -> { c.drawLine(28f, 48f, 68f, 48f, line); c.drawLine(48f, 28f, 48f, 68f, line) }
             Glyph.UP -> c.drawPath(Path().apply { moveTo(28f, 58f); lineTo(48f, 36f); lineTo(68f, 58f) }, line)
             Glyph.DOWN -> c.drawPath(Path().apply { moveTo(28f, 38f); lineTo(48f, 60f); lineTo(68f, 38f) }, line)
+            Glyph.SCROLL -> {
+                c.drawPath(Path().apply { moveTo(32f, 38f); lineTo(48f, 22f); lineTo(64f, 38f) }, line)
+                c.drawPath(Path().apply { moveTo(32f, 58f); lineTo(48f, 74f); lineTo(64f, 58f) }, line)
+            }
             Glyph.MOVE -> {
                 // Arrows out to all four sides: the window follows the gaze.
                 c.drawLine(48f, 18f, 48f, 78f, line)

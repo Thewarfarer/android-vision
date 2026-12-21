@@ -13,8 +13,8 @@ class Prefs(context: Context) {
     var hands by bool("hands", false)
     /** Scan the room on entry so windows stay fixed in the room. */
     var room by bool("room", true)
-    /** On: the pointer follows the hand. Off: the gazed point is selected and the hand only clicks. */
-    var handPointer by bool("handPointer", true)
+    /** On: the pointer follows the hand. Off (default): the head aims and the hand only clicks, as in Aira. */
+    var handPointer by bool("handPointer", false)
     var environment by int("environment", 0, 0..3)
     /** Small menu that opens when the palm faces the user. */
     var wristMenu by bool("wristMenu", true)

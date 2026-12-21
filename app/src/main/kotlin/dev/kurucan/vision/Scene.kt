@@ -119,6 +119,15 @@ class Scene(
     private val headNow = FloatArray(16).also { Matrix.setIdentityM(it, 0) }
     private var headGaze = false
     private var gazeStart: FloatArray? = null
+    // Head scrolling: the window whose scroll bar the head drags, until held still or a pinch.
+    private var scrolling: AppWindow? = null
+    private var scrollThumb: Element? = null
+    private var scrollStill = 0f
+    private var scrollSince = 0L
+    private var scrollPitch = 0f
+    private var scrollStartPitch = 0f
+    private var scrollCarry = 0f
+    private val scrollRay = FloatArray(3)
     // Reposition: the window following the gaze until it's held still (the ring fills) or a pinch.
     private var following: AppWindow? = null
     private var followStill = 0f
@@ -491,9 +500,15 @@ class Scene(
         button(p, Glyph.ROTATE, -0.205f, y, 0.115f, glass = true) { if (win.flip(true)) buildWindow(win) }
         button(p, Glyph.MINUS, 0.205f, y, 0.115f, glass = true) { resize(win, -0.12f) }
         button(p, Glyph.PLUS, 0.34f, y, 0.115f, glass = true) { resize(win, 0.12f) }
-        // Right edge: scroll up and down without a drag, for when the hand isn't tracked (heat, light).
-        button(p, Glyph.UP, w / 2 + 0.1f, h / 2 - 0.08f, 0.1f, glass = true) { win.scroll(0.5f, 0.5f, 0f, SCROLL_NOTCHES) }
-        button(p, Glyph.DOWN, w / 2 + 0.1f, -h / 2 + 0.08f, 0.1f, glass = true) { win.scroll(0.5f, 0.5f, 0f, -SCROLL_NOTCHES) }
+        // Middle of the right edge: scroll with the head. Pressed, it becomes a scroll bar the head drags:
+        // looking down scrolls down, up scrolls up; holding still releases it (the ring fills).
+        if (scrolling === win) {
+            p.add(Element(w / 2 + 0.1f, 0f, 0.03f, h * 0.8f, Shaders.SOLID).apply { radius = 0.015f; color = floatArrayOf(1f, 1f, 1f, 0.3f); z = 0.01f })
+            scrollThumb = Element(w / 2 + 0.1f, 0f, 0.07f, 0.07f, Shaders.SOLID).apply { radius = 0.035f; color = floatArrayOf(1f, 1f, 1f, 0.9f); z = 0.015f }
+            p.add(scrollThumb!!)
+        } else {
+            button(p, Glyph.SCROLL, w / 2 + 0.1f, 0f, 0.1f, glass = true) { startScroll(win) }
+        }
         // Top edge: reposition. The window follows the gaze until it's held still or a pinch puts it down.
         button(p, Glyph.MOVE, 0f, h / 2 + 0.1f, 0.1f, selected = following === win, glass = following !== win) { startFollow(win) }
         // Bottom-right corner: grab and drag to change width and height independently.
@@ -619,6 +634,57 @@ class Scene(
             }
             label(wrist, item.second, x, -0.1f, 0.032f, 600, 6f).z = 0.006f
         }
+    }
+
+    private fun pitchOf(dir: FloatArray) = deg(asin(dir[1].coerceIn(-1f, 1f)))
+
+    private fun startScroll(win: AppWindow) {
+        if (scrolling === win) return finishScroll()
+        finishScroll()
+        scrolling = win
+        scrollStill = 0f
+        scrollCarry = 0f
+        scrollSince = SystemClock.uptimeMillis()
+        scrollPitch = pitchOf(ray)
+        scrollStartPitch = scrollPitch
+        ray.copyInto(scrollRay)
+        buildWindow(win)
+        toast("Look down or up to scroll, then hold still")
+        toastUntil = SystemClock.uptimeMillis() + 2000
+    }
+
+    private fun finishScroll() {
+        val win = scrolling ?: return
+        scrolling = null
+        scrollThumb = null
+        scrollStill = 0f
+        buildWindow(win)
+    }
+
+    /** Each frame while head scrolling: the head's change of pitch scrolls the app (SCROLL_PER_DEGREE
+     *  wheel notches a degree, looking down scrolls down), the thumb shows how far, and holding the
+     *  head still for FOLLOW_SECONDS releases the bar. */
+    private fun updateScroll(dt: Float) {
+        val win = scrolling ?: return
+        if (win.closed) { scrolling = null; scrollThumb = null; return }
+        val pitch = pitchOf(ray)
+        scrollCarry += (pitch - scrollPitch) * SCROLL_PER_DEGREE
+        scrollPitch = pitch
+        val notches = scrollCarry.toInt()
+        if (notches != 0) {
+            win.scroll(0.5f, 0.5f, 0f, notches.toFloat())
+            scrollCarry -= notches
+        }
+        scrollThumb?.y = ((pitch - scrollStartPitch) / 15f).coerceIn(-1f, 1f) * win.height * 0.4f
+        if (SystemClock.uptimeMillis() - scrollSince < 600) { ray.copyInto(scrollRay); return }
+        val still = ray[0] * scrollRay[0] + ray[1] * scrollRay[1] + ray[2] * scrollRay[2] > FOLLOW_COS
+        if (!still) {
+            ray.copyInto(scrollRay)
+            scrollStill = 0f
+            return
+        }
+        scrollStill += dt / FOLLOW_SECONDS
+        if (scrollStill >= 1f) finishScroll()
     }
 
     private fun startFollow(win: AppWindow) {
@@ -924,6 +990,7 @@ class Scene(
     fun press(): Boolean {
         // While repositioning, a pinch puts the window down where it is.
         if (following != null) { finishFollow(); return true }
+        if (scrolling != null) { finishScroll(); return true }
         if (isDown) return true
         val h = pick()
         hit = h
@@ -1084,6 +1151,7 @@ class Scene(
         val ease = 1f - exp(-dt * 9f)
         environment.update(dt)
         updateFollow(dt)
+        updateScroll(dt)
         refreshStatus()
         if (toast.visible && now > toastUntil) toast.visible = false
         if (scanning) updateScan()
@@ -1222,6 +1290,7 @@ class Scene(
         glUniform1f(quad["uRadius"], size / 2)
         drawUnit()
         val ring = if (following != null) followStill.coerceAtLeast(0.01f)
+            else if (scrolling != null) scrollStill.coerceAtLeast(0.01f)
             else if (handSeen) closeness.coerceAtLeast(0.01f) else if (dwell > 0.12f) dwell else 0f
         if (ring > 0f) {
             glUniform1i(quad["uMode"], Shaders.RING)
@@ -1281,8 +1350,8 @@ class Scene(
         /** Repositioning ends when the gaze stays within this angle for FOLLOW_SECONDS. */
         private val FOLLOW_COS = cos(rad(1.5f))
         private const val FOLLOW_SECONDS = 1.2f
-        /** Mouse-wheel notches a scroll button sends. */
-        private const val SCROLL_NOTCHES = 3f
+        /** Mouse-wheel notches a degree of head pitch scrolls while head scrolling. */
+        private const val SCROLL_PER_DEGREE = 1f
 
         /** 4-5-4 honeycomb layout. */
         fun slot(i: Int): Pair<Float, Float> = when {
