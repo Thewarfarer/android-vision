@@ -179,10 +179,27 @@ class VrActivity : ComponentActivity(), GLSurfaceView.Renderer, Scene.Host {
 
     // ---------------------------------------------------------------- heat and camera
 
+    // Samsung Exynos (Galaxy S23 FE): rendering at 1.4x, with the app displays and the camera, heated the
+    // phone to 52 °C, thermal status severe, and SurfaceFlinger then stalled until Samsung's watchdog reset
+    // it (Android restarted). There the eyes render at the screen's own resolution, and lower when hot.
+    private val lightRendering = android.os.Build.SOC_MANUFACTURER.equals("Samsung", ignoreCase = true)
+
+    private fun renderQuality(): Float = when {
+        !lightRendering -> MAX_QUALITY
+        level >= ThermalGuard.Level.HOT -> 0.7f
+        level >= ThermalGuard.Level.WARM -> 0.85f
+        else -> 1f
+    }
+
     private fun onHeat(next: ThermalGuard.Level) {
         // By design, resolution and refresh rate never drop with heat. Heat is limited by stopping the
-        // camera (43 °C) and leaving VR (47 °C).
+        // camera (43 °C) and leaving VR (47 °C). On Samsung Exynos the resolution drops too (renderQuality).
         level = next
+        if (lightRendering) {
+            lensDirty = true
+            android.util.Log.i("Vision", "heat $next: rendering at ${renderQuality()}x")
+            if (next >= ThermalGuard.Level.HOT) scene?.environment?.immersion = 0f
+        }
         when (next) {
             ThermalGuard.Level.HOT -> {
                 post { it.toast("Phone is warm: camera paused (hand and room tracking stopped)") }
@@ -678,7 +695,7 @@ class VrActivity : ComponentActivity(), GLSurfaceView.Renderer, Scene.Host {
         lensMesh = Gl.buffer(data)
 
         // At the center, 1 = the screen's native resolution.
-        val quality = MAX_QUALITY
+        val quality = renderQuality()
         val density = prefs.lensMm / 1000f * metrics.xdpi / 0.0254f * quality
         val ew = max(64, ((lens.outer + lens.inner) * density).toInt())
         val eh = max(64, (lens.vertical * 2 * density).toInt())
