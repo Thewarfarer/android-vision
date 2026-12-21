@@ -12,7 +12,7 @@ import kotlin.math.ceil
 
 class Tex(val id: Int, val width: Int, val height: Int)
 
-enum class Glyph { APPS, ENVIRONMENT, SETTINGS, EXIT, CLOSE, BACK, ROTATE, MINUS, PLUS, NEAR, FAR, CORNER, CINEMA, ARRANGE, RECENTER, IMMERSE }
+enum class Glyph { APPS, ENVIRONMENT, SETTINGS, EXIT, CLOSE, BACK, ROTATE, MINUS, PLUS, NEAR, FAR, CORNER, CINEMA, ARRANGE, RECENTER, IMMERSE, UP, DOWN, MOVE }
 
 /** Renders text and icons into textures; the same text is never rendered twice. */
 class TextPainter(context: Context) {
@@ -108,6 +108,17 @@ class TextPainter(context: Context) {
                 c.drawArc(android.graphics.RectF(22f, 22f, 74f, 74f), 90f, 180f, true, fill)
             }
             Glyph.PLUS -> { c.drawLine(28f, 48f, 68f, 48f, line); c.drawLine(48f, 28f, 48f, 68f, line) }
+            Glyph.UP -> c.drawPath(Path().apply { moveTo(28f, 58f); lineTo(48f, 36f); lineTo(68f, 58f) }, line)
+            Glyph.DOWN -> c.drawPath(Path().apply { moveTo(28f, 38f); lineTo(48f, 60f); lineTo(68f, 38f) }, line)
+            Glyph.MOVE -> {
+                // Arrows out to all four sides: the window follows the gaze.
+                c.drawLine(48f, 18f, 48f, 78f, line)
+                c.drawLine(18f, 48f, 78f, 48f, line)
+                c.drawPath(Path().apply { moveTo(40f, 26f); lineTo(48f, 18f); lineTo(56f, 26f) }, line)
+                c.drawPath(Path().apply { moveTo(40f, 70f); lineTo(48f, 78f); lineTo(56f, 70f) }, line)
+                c.drawPath(Path().apply { moveTo(26f, 40f); lineTo(18f, 48f); lineTo(26f, 56f) }, line)
+                c.drawPath(Path().apply { moveTo(70f, 40f); lineTo(78f, 48f); lineTo(70f, 56f) }, line)
+            }
         }
         upload(bitmap)
     }

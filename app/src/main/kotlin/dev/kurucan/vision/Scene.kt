@@ -119,6 +119,11 @@ class Scene(
     private val headNow = FloatArray(16).also { Matrix.setIdentityM(it, 0) }
     private var headGaze = false
     private var gazeStart: FloatArray? = null
+    // Reposition: the window following the gaze until it's held still (the ring fills) or a pinch.
+    private var following: AppWindow? = null
+    private var followStill = 0f
+    private var followSince = 0L
+    private val followRay = FloatArray(3)
     private var dwell = 0f
     private var dwellElement: Element? = null
     private val dwellRay = FloatArray(3)
@@ -486,6 +491,11 @@ class Scene(
         button(p, Glyph.ROTATE, -0.205f, y, 0.115f, glass = true) { if (win.flip(true)) buildWindow(win) }
         button(p, Glyph.MINUS, 0.205f, y, 0.115f, glass = true) { resize(win, -0.12f) }
         button(p, Glyph.PLUS, 0.34f, y, 0.115f, glass = true) { resize(win, 0.12f) }
+        // Right edge: scroll up and down without a drag, for when the hand isn't tracked (heat, light).
+        button(p, Glyph.UP, w / 2 + 0.1f, h / 2 - 0.08f, 0.1f, glass = true) { win.scroll(0.5f, 0.5f, 0f, SCROLL_NOTCHES) }
+        button(p, Glyph.DOWN, w / 2 + 0.1f, -h / 2 + 0.08f, 0.1f, glass = true) { win.scroll(0.5f, 0.5f, 0f, -SCROLL_NOTCHES) }
+        // Top edge: reposition. The window follows the gaze until it's held still or a pinch puts it down.
+        button(p, Glyph.MOVE, 0f, h / 2 + 0.1f, 0.1f, selected = following === win, glass = following !== win) { startFollow(win) }
         // Bottom-right corner: grab and drag to change width and height independently.
         p.add(Element(w / 2 + 0.026f, -h / 2 - 0.027f, 0.1f, 0.1f, Shaders.IMAGE).apply {
             tex = text.glyph(Glyph.CORNER).id
@@ -609,6 +619,44 @@ class Scene(
             }
             label(wrist, item.second, x, -0.1f, 0.032f, 600, 6f).z = 0.006f
         }
+    }
+
+    private fun startFollow(win: AppWindow) {
+        if (following === win) return finishFollow()
+        following = win
+        followStill = 0f
+        followSince = SystemClock.uptimeMillis()
+        ray.copyInto(followRay)
+        win.movedByUser = true
+        buildWindow(win)
+        toast("Look where you want it, then hold still")
+        toastUntil = SystemClock.uptimeMillis() + 2000
+    }
+
+    private fun finishFollow() {
+        val win = following ?: return
+        following = null
+        followStill = 0f
+        buildWindow(win)
+        toast("Placed")
+        toastUntil = SystemClock.uptimeMillis() + 900
+    }
+
+    /** Each frame while repositioning: the window sits where the gaze points, at its distance, and
+     *  holding the gaze still for FOLLOW_SECONDS (after a short start) puts it down there. */
+    private fun updateFollow(dt: Float) {
+        val win = following ?: return
+        if (win.closed) { following = null; return }
+        place(win, deg(atan2(-ray[0], -ray[2])), deg(asin(ray[1].coerceIn(-1f, 1f))), win.distance)
+        if (SystemClock.uptimeMillis() - followSince < 600) { ray.copyInto(followRay); return }
+        val still = ray[0] * followRay[0] + ray[1] * followRay[1] + ray[2] * followRay[2] > FOLLOW_COS
+        if (!still) {
+            ray.copyInto(followRay)
+            followStill = 0f
+            return
+        }
+        followStill += dt / FOLLOW_SECONDS
+        if (followStill >= 1f) finishFollow()
     }
 
     private fun push(win: AppWindow, factor: Float) {
@@ -874,6 +922,8 @@ class Scene(
 
     /** true if the press landed on something. */
     fun press(): Boolean {
+        // While repositioning, a pinch puts the window down where it is.
+        if (following != null) { finishFollow(); return true }
         if (isDown) return true
         val h = pick()
         hit = h
@@ -1033,6 +1083,7 @@ class Scene(
         val now = SystemClock.uptimeMillis()
         val ease = 1f - exp(-dt * 9f)
         environment.update(dt)
+        updateFollow(dt)
         refreshStatus()
         if (toast.visible && now > toastUntil) toast.visible = false
         if (scanning) updateScan()
@@ -1170,7 +1221,8 @@ class Scene(
         glUniform2f(quad["uSize"], size, size)
         glUniform1f(quad["uRadius"], size / 2)
         drawUnit()
-        val ring = if (handSeen) closeness.coerceAtLeast(0.01f) else if (dwell > 0.12f) dwell else 0f
+        val ring = if (following != null) followStill.coerceAtLeast(0.01f)
+            else if (handSeen) closeness.coerceAtLeast(0.01f) else if (dwell > 0.12f) dwell else 0f
         if (ring > 0f) {
             glUniform1i(quad["uMode"], Shaders.RING)
             glUniform2f(quad["uSize"], t * 0.042f, t * 0.042f)
@@ -1226,6 +1278,11 @@ class Scene(
         const val PER_PAGE = 13
         const val MAX_WINDOWS = 3
         private val DWELL_COS = cos(rad(1.3f))
+        /** Repositioning ends when the gaze stays within this angle for FOLLOW_SECONDS. */
+        private val FOLLOW_COS = cos(rad(1.5f))
+        private const val FOLLOW_SECONDS = 1.2f
+        /** Mouse-wheel notches a scroll button sends. */
+        private const val SCROLL_NOTCHES = 3f
 
         /** 4-5-4 honeycomb layout. */
         fun slot(i: Int): Pair<Float, Float> = when {
