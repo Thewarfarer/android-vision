@@ -207,7 +207,9 @@ class VrActivity : ComponentActivity(), GLSurfaceView.Renderer, Scene.Host {
         if (lightRendering && next >= ThermalGuard.Level.HOT) scene?.environment?.immersion = 0f
         when (next) {
             ThermalGuard.Level.HOT -> {
-                post { it.toast("Phone is warm: camera paused (hand and room tracking stopped)") }
+                val message = if (lightRendering) "Phone is warm: less detail to cool down"
+                else "Phone is warm: camera paused (hand and room tracking stopped)"
+                post { it.toast(message) }
                 applyCamera()
             }
             ThermalGuard.Level.CRITICAL -> {
@@ -224,7 +226,11 @@ class VrActivity : ComponentActivity(), GLSurfaceView.Renderer, Scene.Host {
     private fun applyCamera() {
         // onSurfaceCreated calls this again once the scene is ready.
         if (roomPending || !started || scene == null) return
-        val allowed = level < ThermalGuard.Level.HOT && cameraAllowed()
+        // Samsung reports thermal status severe already at a battery near 40 °C, and pausing the camera
+        // there froze the background and stopped pinch: the user was stuck. There the camera stays on
+        // until critical; heat is handled by lower detail instead (renderQuality).
+        val limit = if (lightRendering) ThermalGuard.Level.CRITICAL else ThermalGuard.Level.HOT
+        val allowed = level < limit && cameraAllowed()
         if (roomOpened) {
             if (!allowed) {
                 // Pause ARCore on the GL thread while rendering continues.
