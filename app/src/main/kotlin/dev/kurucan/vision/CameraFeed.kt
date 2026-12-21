@@ -288,6 +288,12 @@ class CameraFeed(
                 .setMinTrackingConfidence(0.35f)
                 .build(),
         )
+        // Samsung's Exynos phones (Xclipse GPU): the GPU delegate, alongside ARCore and the app
+        // displays, restarted a Galaxy S23 FE within moments. The CPU runs the model there instead.
+        if (android.os.Build.SOC_MANUFACTURER.equals("Samsung", ignoreCase = true)) {
+            Log.i("Vision", "Exynos (${android.os.Build.SOC_MODEL}): hand model on the CPU")
+            return build(Delegate.CPU)
+        }
         return try {
             build(Delegate.GPU)
         } catch (e: Exception) {
