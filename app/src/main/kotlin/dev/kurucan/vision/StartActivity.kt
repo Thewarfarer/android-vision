@@ -118,7 +118,7 @@ class StartActivity : ComponentActivity() {
                     addView(button(name, prefs.profile == index) {
                         prefs.profile = index
                         render()
-                    }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply {
                         if (index > 0) marginStart = dp(8)
                     })
                 }
