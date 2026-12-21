@@ -181,25 +181,30 @@ class VrActivity : ComponentActivity(), GLSurfaceView.Renderer, Scene.Host {
 
     // Samsung Exynos (Galaxy S23 FE): rendering at 1.4x, with the app displays and the camera, heated the
     // phone to 52 °C, thermal status severe, and SurfaceFlinger then stalled until Samsung's watchdog reset
-    // it (Android restarted). There the eyes render at the screen's own resolution, and lower when hot.
+    // it (Android restarted). There the landscape also fades out when hot; detail follows the profile.
     private val lightRendering = android.os.Build.SOC_MANUFACTURER.equals("Samsung", ignoreCase = true)
 
-    private fun renderQuality(): Float = when {
-        !lightRendering -> MAX_QUALITY
-        level >= ThermalGuard.Level.HOT -> 0.7f
-        level >= ThermalGuard.Level.WARM -> 0.85f
-        else -> 1f
+    // The profile's detail (Saver 0.75x, Balanced 1x, High 1.4x), stepped down as the phone heats up.
+    private fun renderQuality(): Float {
+        val base = when (prefs.profile) {
+            0 -> 0.75f
+            1 -> 1f
+            else -> MAX_QUALITY
+        }
+        return base * when {
+            level >= ThermalGuard.Level.HOT -> 0.7f
+            level >= ThermalGuard.Level.WARM -> 0.85f
+            else -> 1f
+        }
     }
 
     private fun onHeat(next: ThermalGuard.Level) {
         // By design, resolution and refresh rate never drop with heat. Heat is limited by stopping the
         // camera (43 °C) and leaving VR (47 °C). On Samsung Exynos the resolution drops too (renderQuality).
         level = next
-        if (lightRendering) {
-            lensDirty = true
-            android.util.Log.i("Vision", "heat $next: rendering at ${renderQuality()}x")
-            if (next >= ThermalGuard.Level.HOT) scene?.environment?.immersion = 0f
-        }
+        lensDirty = true
+        android.util.Log.i("Vision", "heat $next: rendering at ${renderQuality()}x")
+        if (lightRendering && next >= ThermalGuard.Level.HOT) scene?.environment?.immersion = 0f
         when (next) {
             ThermalGuard.Level.HOT -> {
                 post { it.toast("Phone is warm: camera paused (hand and room tracking stopped)") }

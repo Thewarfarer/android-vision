@@ -109,6 +109,23 @@ class StartActivity : ComponentActivity() {
         }
 
         card {
+            addView(label("Performance", 18f, 650))
+            addView(label("Less detail runs cooler. When the phone heats up, detail drops further on its own.", 15f, 400, 0.8f)
+                .apply { setPadding(0, dp(6), 0, dp(10)) })
+            addView(LinearLayout(this@StartActivity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                listOf("Saver", "Balanced", "High").forEachIndexed { index, name ->
+                    addView(button(name, prefs.profile == index) {
+                        prefs.profile = index
+                        render()
+                    }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                        if (index > 0) marginStart = dp(8)
+                    })
+                }
+            })
+        }
+
+        card {
             addView(label("Room", 18f, 650))
             addView(label("The room is scanned on entry so you can pin windows to walls or push them far away. Camera images never leave the phone.", 15f, 400, 0.8f).apply { setPadding(0, dp(6), 0, dp(6)) })
             addView(toggle("Scan the room on entry", prefs.room) { prefs.room = it })

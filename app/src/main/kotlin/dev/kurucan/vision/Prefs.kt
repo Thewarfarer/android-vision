@@ -26,6 +26,8 @@ class Prefs(context: Context) {
     /** Screen-to-lens distance; smaller value = wider view. */
     var lensMm by int("lens", 42, 32..60)
     var distortion by int("distortion", 100, 0..160)
+    /** Rendering detail against heat: 0 Saver (0.75x), 1 Balanced (1x), 2 High (1.4x). Heat steps it down further. */
+    var profile by int("profile", 1, 0..2)
 
     private fun bool(key: String, default: Boolean) = object : ReadWriteProperty<Prefs, Boolean> {
         override fun getValue(thisRef: Prefs, property: KProperty<*>) = store.getBoolean(key, default)
